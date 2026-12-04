@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- Stage 2: build the Go binary with embedded frontend --------------------
-FROM golang:1.26-alpine AS backend
+FROM golang:1.27-alpine AS backend
 RUN apk add --no-cache git
 WORKDIR /work
 COPY backend/go.mod backend/go.sum* ./backend/
@@ -29,7 +29,7 @@ RUN cd backend \
 # are auto-discovered from /opt/piper/models, so override TTS_VOICES (or mount
 # more *.onnx + *.onnx.json) to add languages/voices. Model paths on HuggingFace
 # are derived from each voice key (locale-name-quality).
-FROM alpine:3.23 AS piper
+FROM alpine:3.24 AS piper
 ARG TARGETARCH
 ARG PIPER_VERSION=2023.11.14-2
 ARG TTS_VOICES="de_DE-thorsten-high de_DE-thorsten_emotional-medium en_US-lessac-medium en_US-ryan-high"
@@ -59,7 +59,10 @@ RUN set -eux; \
 # Debian (glibc) so the prebuilt Piper binary runs; opus-tools provides opusenc
 # for encoding the synthesised audio to small Ogg/Opus clips.
 FROM debian:bookworm-slim
+# `apt-get upgrade` pulls security fixes that are already in the Debian archive
+# but not yet in the published base image (the trivy image scan gates on those).
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
       ca-certificates git tini opus-tools libstdc++6 libgomp1 \
  && rm -rf /var/lib/apt/lists/* \
