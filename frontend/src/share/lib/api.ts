@@ -1,3 +1,5 @@
+import { decodeFileText, type LoadedEncoding } from '../../admin/lib/textDecode'
+
 export type Permission = 'read' | 'comment' | 'edit'
 
 // Per-share-link reader features. The admin ticks these at creation time;
@@ -133,10 +135,16 @@ export async function getTree(): Promise<Entry[]> {
   return r.json()
 }
 
-export async function readFile(path: string): Promise<string> {
+/** Read a file as text, decoded from its bytes (see admin `readFile`). */
+export async function readFileDecoded(path: string): Promise<{ content: string; encoding: LoadedEncoding }> {
   const r = await fetch(`${API}/file/${encodePath(path)}`)
   if (!r.ok) throw await asError(r)
-  return r.text()
+  const { text, encoding } = decodeFileText(new Uint8Array(await r.arrayBuffer()))
+  return { content: text, encoding }
+}
+
+export async function readFile(path: string): Promise<string> {
+  return (await readFileDecoded(path)).content
 }
 
 export async function writeFile(path: string, content: string): Promise<void> {

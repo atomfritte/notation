@@ -47,6 +47,8 @@ import { HelpPanel } from '../admin/components/HelpPanel'
 import { useCommentFilter, applyCommentFilter } from '../admin/lib/commentView'
 import { initTheme } from '../admin/lib/theme'
 import { isTextFile, isMarkdownFile, findDefaultFile } from '../admin/lib/fileTypes'
+import type { LoadedEncoding } from '../admin/lib/textDecode'
+import type { DetectedText } from '../admin/components/viewers/SniffedFileView'
 import { useNewPages } from '../admin/lib/newPages'
 
 // Cache key for a shared file's body. NUL-separated (can't appear in a token or
@@ -87,6 +89,10 @@ function ShareUI() {
   const [tree, setTree] = useState<api.Entry[]>([])
   const [content, setContent] = useState<string>('')
   const [editBuffer, setEditBuffer] = useState<string>('')
+  // Non-UTF-8 text is shown decoded but never offered for editing (saving
+  // writes UTF-8). `detected` = a file the viewer found to be text by content.
+  const [fileEncoding, setFileEncoding] = useState<LoadedEncoding>('utf-8')
+  const [detected, setDetected] = useState<DetectedText | null>(null)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [comments, setComments] = useState<api.Comment[]>([])
@@ -317,10 +323,12 @@ function ShareUI() {
       if (cached) {
         setContent(cached.content)
         setEditBuffer(cached.content)
+        setFileEncoding(cached.encoding ?? 'utf-8')
       }
-      api.readFile(file).then(c => {
+      api.readFileDecoded(file).then(({ content: c, encoding }) => {
         if (cancelled) return
-        setCachedFile(ck, c, null)
+        setCachedFile(ck, c, null, encoding)
+        setFileEncoding(encoding)
         // Skip the redundant state churn when the server agrees with the cached
         // body — that no-op would otherwise clobber the edit buffer mid-edit.
         if (!cached || cached.content !== c) {
@@ -333,6 +341,7 @@ function ShareUI() {
     } else {
       setContent('')
       setEditBuffer('')
+      setFileEncoding('utf-8')
     }
     refreshComments()
     // Guard against out-of-order responses when navigating quickly: a late
@@ -373,7 +382,7 @@ function ShareUI() {
   // the open that follows paints from cache instead of waiting on the network.
   const warmFile = useCallback((p: string) => {
     if (!p || !isTextFile(p)) return
-    prefetchFile(shareKey(api.TOKEN, p), () => api.readFile(p).then(content => ({ content, etag: null })))
+    prefetchFile(shareKey(api.TOKEN, p), () => api.readFileDecoded(p).then(r => ({ content: r.content, etag: null, encoding: r.encoding })))
   }, [])
 
   // Warn before a tab close / reload would drop unsaved edits (edit-permission
@@ -438,7 +447,8 @@ function ShareUI() {
     setErr(null)
     try {
       await api.writeFile(file, editBuffer)
-      setCachedFile(shareKey(api.TOKEN, file), editBuffer, null)
+      if (isTextFile(file)) setCachedFile(shareKey(api.TOKEN, file), editBuffer, null)
+      setDetected(d => (d && d.path === file ? { ...d, content: editBuffer } : d))
       setContent(editBuffer)
       setEditing(false)
     } catch (e) {
@@ -539,7 +549,8 @@ function ShareUI() {
 
   // Collapse the page toggles into "More" when the icons (~34px each) would
   // crowd the title or the Edit button. Before the first measurement, fall back to isMobile.
-  const editVisible = canEdit && isTextFile(file) && !isForm
+  const detectedHere = detected && detected.path === file ? detected : null
+  const editVisible = canEdit && (detectedHere ? true : isTextFile(file) && fileEncoding === 'utf-8') && !isForm
   const reservedW = 40 /* sidebar toggle */ + 72 /* title min */ + (editVisible ? 76 : 0)
   const wideInline = [searchAction, outlineAction, commentsAction].filter((a): a is MenuAction => !!a)
   const compactHeader = headerIsCompact(headerWidth, wideInline.length + 1, reservedW, isMobile)
@@ -719,6 +730,13 @@ function ShareUI() {
                       // editBuffer just like switching files does — guard it
                       // the same way `select` above does.
                       if (dirty && !window.confirm('Discard unsaved changes?')) return
+                      // A file the viewer recognised as text by its content was
+                      // never loaded by the effect above — seed the buffer from
+                      // what the viewer read.
+                      if (!editing && detectedHere) {
+                        setContent(detectedHere.content)
+                        setEditBuffer(detectedHere.content)
+                      }
                       setEditing(v => !v)
                     }}
                     className={
@@ -799,6 +817,8 @@ function ShareUI() {
                     content={content}
                     theme={theme}
                     urlFor={(p) => api.fileURLForShare(p)}
+                    encoding={fileEncoding}
+                    onTextDetected={setDetected}
                   />
                 )}
                 {!editing && canComment && showComments && isMarkdownFile(file) && (

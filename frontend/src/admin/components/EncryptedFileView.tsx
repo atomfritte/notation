@@ -2,12 +2,15 @@ import { AlertTriangle } from 'lucide-react'
 import type { EncryptedFS } from '../../shared/vfs/encfs'
 import { useDecryptedFile } from '../lib/decryptedFile'
 import { FileViewer } from './FileViewer'
+import type { DetectedText } from './viewers/SniffedFileView'
 
 type Props = {
   fs: EncryptedFS
   spaceID: string
   path: string
   theme: 'light' | 'dark'
+  /** Forwarded to FileViewer: an unrecognised name turned out to be text. */
+  onTextDetected?: (t: DetectedText | null) => void
 }
 
 /**
@@ -18,7 +21,7 @@ type Props = {
  * server file URL (which 409s for ciphertext) is never touched. Plaintext
  * spaces bypass this entirely and render FileViewer against the server URL.
  */
-export function EncryptedFileView({ fs, spaceID, path, theme }: Props) {
+export function EncryptedFileView({ fs, spaceID, path, theme, onTextDetected }: Props) {
   const { url, bytes, loading, error } = useDecryptedFile(fs, path)
 
   if (error) {
@@ -46,6 +49,7 @@ export function EncryptedFileView({ fs, spaceID, path, theme }: Props) {
       theme={theme}
       urlFor={() => url}
       bytes={bytes ?? undefined}
+      onTextDetected={onTextDetected}
     />
   )
 }

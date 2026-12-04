@@ -1,4 +1,5 @@
 import { getCSRF } from './auth'
+import { decodeFileText, type LoadedEncoding } from './textDecode'
 
 // Dispatched when any API call returns 401 — AuthGate listens and re-fetches
 // /api/auth/state to bounce the user back to the login screen.
@@ -210,12 +211,18 @@ export const uploadFormImage = async (id: string, folder: string, blob: Blob): P
   return (await r.json() as { path: string }).path
 }
 
-export const readFile = async (id: string, path: string): Promise<{content: string, etag: string | null}> => {
+/**
+ * Read a file as text. Decoded from the raw bytes rather than `Response.text()`
+ * so a UTF-16 or Windows-1252 file reads correctly instead of as replacement
+ * characters; `encoding` tells the caller when the result is not UTF-8 and must
+ * therefore not be edited and written back.
+ */
+export const readFile = async (id: string, path: string): Promise<{content: string, etag: string | null, encoding: LoadedEncoding}> => {
   const r = await fetch(`/api/admin/spaces/${encodeURIComponent(id)}/file/${encodePath(path)}`, { credentials: 'same-origin' })
   if (!r.ok) throw await asError(r)
   const etag = r.headers.get('ETag')
-  const content = await r.text()
-  return { content, etag }
+  const { text, encoding } = decodeFileText(new Uint8Array(await r.arrayBuffer()))
+  return { content: text, etag, encoding }
 }
 
 export const writeFile = (id: string, path: string, content: string, etag: string | null = null, mime = 'text/markdown') => {
@@ -580,7 +587,7 @@ export const getFileAtCommit = async (id: string, hash: string, path: string): P
     `/api/admin/spaces/${encodeURIComponent(id)}/file-at/${encodeURIComponent(hash)}/${encodePath(path)}`,
   )
   if (!r.ok) throw await asError(r)
-  return r.text()
+  return decodeFileText(new Uint8Array(await r.arrayBuffer())).text
 }
 
 export const fileAtURL = (id: string, hash: string, path: string) =>

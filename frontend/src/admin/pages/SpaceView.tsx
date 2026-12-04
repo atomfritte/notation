@@ -15,7 +15,7 @@ import type { EncryptedFS } from '../../shared/vfs/encfs'
 import { utf8Decode, utf8Encode } from '../../shared/crypto/bytes'
 import { UnlockScreen } from '../components/UnlockScreen'
 import { getCachedFile, setCachedFile, prefetchFile, clearCachedFile } from '../lib/contentCache'
-import { isTextFile, isMarkdownFile, findDefaultFile, rendersFromBytes } from '../lib/fileTypes'
+import { isTextFile, isMarkdownFile, findDefaultFile, mimeForPath, rendersFromBytes } from '../lib/fileTypes'
 import { downloadDecryptedFile } from '../lib/decryptedFile'
 import { useNewPages, type NodeIdCodec } from '../lib/newPages'
 import { FileTree } from '../components/FileTree'
@@ -39,6 +39,8 @@ import { Outline } from '../components/Outline'
 import { HistoryPanel } from '../components/HistoryPanel'
 import { AuditPanel } from '../components/AuditPanel'
 import { FileViewer } from '../components/FileViewer'
+import type { DetectedText } from '../components/viewers/SniffedFileView'
+import { decodeFileText, encodingLabel, type LoadedEncoding } from '../lib/textDecode'
 import { EncryptedFileView } from '../components/EncryptedFileView'
 import { BacklinksPanel } from '../components/BacklinksPanel'
 import { HistoryView } from '../components/HistoryView'
@@ -126,6 +128,13 @@ export function SpaceView() {
 
   const [content, setContent] = useState<string>('')
   const [etag, setEtag] = useState<string | null>(null)
+  // Encoding the open file's text was decoded from. Anything but UTF-8 is
+  // read-only: the editor saves UTF-8, which would silently re-encode the file.
+  const [fileEncoding, setFileEncoding] = useState<LoadedEncoding>('utf-8')
+  // A file whose name doesn't say "text" but whose content is — reported by the
+  // viewer once it has looked. Kept with its own text + etag (not in `content`)
+  // because the load effect below clears `content` for such files.
+  const [detected, setDetected] = useState<DetectedText | null>(null)
   const [editing, setEditing] = useState(false)
   // Mirrors Editor's internal dirty flag (it's an uncontrolled Monaco buffer,
   // see editor-must-stay-uncontrolled note there) so navigation that would
@@ -571,8 +580,10 @@ export function SpaceView() {
         await fs.sync()
         setTree(fsToEntries(fs))
       } else {
-        const res = await api.readFile(spaceID, path)
-        await api.writeFile(spaceID, target, res.content)
+        // Copy the BYTES. Going through the text read would re-encode a
+        // non-UTF-8 file and corrupt a binary one.
+        const bytes = await api.readFileBytes(spaceID, path)
+        await api.writeFileBinary(spaceID, target, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeForPath(path) }))
         refreshTree()
       }
     } catch (err) { setErr(String(err)) }
@@ -889,7 +900,7 @@ export function SpaceView() {
       if (encryptedRef.current) return
       if (!spaceID || !p || !isTextFile(p)) return
       prefetchFile(contentKey(spaceID, p), () =>
-        api.readFile(spaceID, p).then(res => ({ content: res.content, etag: res.etag })),
+        api.readFile(spaceID, p).then(res => ({ content: res.content, etag: res.etag, encoding: res.encoding })),
       )
     },
     [spaceID],
@@ -1102,11 +1113,18 @@ export function SpaceView() {
       if (!fs || !isTextFile(file)) {
         setContent('')
         setEtag(null)
+        setFileEncoding('utf-8')
         return
       }
       let cancelledEnc = false
       fs.read(file)
-        .then(bytes => { if (!cancelledEnc) { setContent(utf8Decode(bytes)); setEtag(null) } })
+        .then(bytes => {
+          if (cancelledEnc) return
+          const d = decodeFileText(bytes)
+          setContent(d.text)
+          setFileEncoding(d.encoding)
+          setEtag(null)
+        })
         .catch(e => { if (!cancelledEnc) setErr(String(e)) })
       return () => { cancelledEnc = true }
     }
@@ -1120,11 +1138,13 @@ export function SpaceView() {
       if (cached) {
         setContent(cached.content)
         setEtag(cached.etag)
+        setFileEncoding(cached.encoding ?? 'utf-8')
       }
       api.readFile(spaceID, file)
         .then(res => {
           if (cancelled) return
-          setCachedFile(ck, res.content, res.etag)
+          setCachedFile(ck, res.content, res.etag, res.encoding)
+          setFileEncoding(res.encoding)
           // Skip the redundant state churn when the server agrees with what we
           // already painted from cache — that no-op would otherwise reset an
           // editor the user may have just opened on the cached text.
@@ -1139,9 +1159,11 @@ export function SpaceView() {
         // takes over once it does). Don't flash an error for either.
         .catch(e => { if (!cancelled && ![400, 409].includes((e as { status?: number })?.status ?? 0)) setErr(String(e)) })
     } else {
-      // Binary file — viewer streams via direct URL, no content fetch needed.
+      // Not text by its name — the viewer reads the file URL itself (and
+      // reports back via onTextDetected if the content turns out to be text).
       setContent('')
       setEtag(null)
+      setFileEncoding('utf-8')
     }
     setEditing(false)
     setHistoryMode(false)
@@ -1359,7 +1381,9 @@ export function SpaceView() {
 
   // Header: the everyday tools inline, everything else grouped and labelled in
   // "More". On a narrow header the page toggles move into the menu too.
-  const editVisible = isTextFile(file) && !historyMode && !isForm
+  const detectedHere = detected && detected.path === file ? detected : null
+  // Editable = text (by name, or found to be by the viewer) that is UTF-8.
+  const editVisible = (detectedHere ? true : isTextFile(file) && fileEncoding === 'utf-8') && !historyMode && !isForm
   const wideInline = [searchAction, outlineAction, commentsAction, assistantAction].filter((a): a is MenuAction => !!a)
   const compactHeader = headerIsCompact(headerWidth, wideInline.length + 1, 200 + (editVisible ? (isMobile ? 40 : 84) : 0), isMobile)
   const inlineHeader = compactHeader
@@ -1753,6 +1777,17 @@ export function SpaceView() {
                 {!isMobile && <span>{editing ? 'Done' : 'Edit'}</span>}
               </button>
             )}
+            {/* A markdown page that isn't UTF-8 has no text-view badge to say
+                why Edit is missing — say it here. (Other text files show the
+                same note in their own toolbar.) */}
+            {!editVisible && isMarkdownFile(file) && fileEncoding !== 'utf-8' && !historyMode && !isForm && (
+              <span
+                className="ml-1 px-1.5 py-0.5 text-[11px] rounded border border-[var(--notation-border)] text-[var(--notation-fg-muted)] whitespace-nowrap"
+                title="This page is not UTF-8. It is shown decoded, but can't be edited here because saving would re-encode it."
+              >
+                {encodingLabel(fileEncoding)} · read-only
+              </span>
+            )}
           </div>
         </header>
 
@@ -1811,9 +1846,10 @@ export function SpaceView() {
                   // Refresh content + tree after a restore.
                   if (isTextFile(file)) {
                     api.readFile(spaceID, file).then(res => {
-                      setCachedFile(contentKey(spaceID, file), res.content, res.etag)
+                      setCachedFile(contentKey(spaceID, file), res.content, res.etag, res.encoding)
                       setContent(res.content)
                       setEtag(res.etag)
+                      setFileEncoding(res.encoding)
                     }).catch(e => setErr(String(e)))
                   }
                   refreshTree()
@@ -1876,8 +1912,8 @@ export function SpaceView() {
                     <Editor
                       spaceID={spaceID}
                       path={file}
-                      initial={content}
-                      etag={etag}
+                      initial={detectedHere ? detectedHere.content : content}
+                      etag={detectedHere ? detectedHere.etag : etag}
                       theme={theme}
                       allFiles={allFiles}
                       // Encrypted spaces persist through EncryptedFS; plaintext
@@ -1902,9 +1938,13 @@ export function SpaceView() {
                       onSaved={(c, newEtag) => {
                         // Keep the cache in step with the save so navigating away
                         // and back paints the just-saved text, not a stale body.
-                        if (!encrypted) setCachedFile(contentKey(spaceID, file), c, newEtag)
-                        setContent(c)
-                        setEtag(newEtag)
+                        if (detectedHere) {
+                          setDetected({ path: file, content: c, etag: newEtag })
+                        } else {
+                          if (!encrypted) setCachedFile(contentKey(spaceID, file), c, newEtag)
+                          setContent(c)
+                          setEtag(newEtag)
+                        }
                         refreshTree()
                         // Drop back to read mode after a successful save — the
                         // user can re-enter edit via the Eye/Edit toggle in
@@ -1952,14 +1992,25 @@ export function SpaceView() {
                       // feed the viewer a blob: object URL / raw bytes. Until the
                       // FS is built we show a brief "Decrypting…" placeholder.
                       fsReady && fsRef.current ? (
-                        <EncryptedFileView fs={fsRef.current} spaceID={spaceID} path={file} theme={theme} />
+                        <EncryptedFileView fs={fsRef.current} spaceID={spaceID} path={file} theme={theme} onTextDetected={setDetected} />
                       ) : (
                         <div className="flex-1 flex items-center justify-center text-[var(--notation-fg-muted)] text-sm">
                           Decrypting…
                         </div>
                       )
                     ) : (
-                      <FileViewer spaceID={spaceID} path={file} content={content} theme={theme} />
+                      <FileViewer
+                        spaceID={spaceID}
+                        path={file}
+                        content={content}
+                        theme={theme}
+                        encoding={fileEncoding}
+                        onTextDetected={setDetected}
+                        // Encrypted text is decoded client-side; the server file
+                        // URL only ever returns ciphertext (409), so the text
+                        // view must not link to it.
+                        urlFor={encrypted ? () => '' : undefined}
+                      />
                     )}
                   </div>
                 )}
