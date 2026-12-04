@@ -33,3 +33,6 @@ backend/web/dist/*
 
 # Python
 __pycache__/
+
+# Stray tool caches at the repo root (vitest run from the wrong cwd)
+/node_modules
