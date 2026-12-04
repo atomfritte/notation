@@ -23,6 +23,8 @@ services:
     labels:
       caddy: "${NOTATION_DOMAIN:-notes.example.com}"
       caddy.reverse_proxy: "{{upstreams 8080}}"
+      caddy.0_import: "desec_tls"
+      caddy.1_import: "security_headers"
     networks: [proxy, tts]
 
   # Optional: higher-quality German voice (Kokoro, CPU-only, ONNX — no GPU).
