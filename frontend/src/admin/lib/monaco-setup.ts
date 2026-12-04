@@ -14,7 +14,7 @@ import { loader } from '@monaco-editor/react'
 // other features Monaco does off the main thread. We don't load the JS / TS
 // / HTML / CSS language workers — they're for IntelliSense in those
 // languages, which we don't need for markdown editing.
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
+import editorWorker from 'monaco-editor/editor/editor.worker?worker'
 
 // `self` here is the browser global; we live in Web-Workers-via-blob
 // territory, allowed by our CSP `worker-src 'self' blob:`.
