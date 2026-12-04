@@ -16,7 +16,11 @@
 // it; keys are namespaced by caller (`a\0<space>\0<path>` / `s\0<token>\0<path>`)
 // so admin and share never collide in the same browser.
 
-export type CachedFile = { content: string; etag: string | null }
+import type { LoadedEncoding } from './textDecode'
+
+/** `encoding` is absent for UTF-8 (the normal case); anything else means the
+ *  text is a decoded rendering that must not be edited and saved back. */
+export type CachedFile = { content: string; etag: string | null; encoding?: LoadedEncoding }
 
 const MAX_ENTRIES = 80
 const cache = new Map<string, CachedFile>()
@@ -32,9 +36,9 @@ export function getCachedFile(key: string): CachedFile | undefined {
   return hit
 }
 
-export function setCachedFile(key: string, content: string, etag: string | null = null): void {
+export function setCachedFile(key: string, content: string, etag: string | null = null, encoding?: LoadedEncoding): void {
   cache.delete(key)
-  cache.set(key, { content, etag })
+  cache.set(key, encoding && encoding !== 'utf-8' ? { content, etag, encoding } : { content, etag })
   if (cache.size > MAX_ENTRIES) {
     const oldest = cache.keys().next().value
     if (oldest !== undefined) cache.delete(oldest)
@@ -56,7 +60,7 @@ export function prefetchFile(key: string, fetcher: () => Promise<CachedFile>): v
   if (cache.has(key) || inflight.has(key)) return
   const p = fetcher()
     .then(res => {
-      setCachedFile(key, res.content, res.etag)
+      setCachedFile(key, res.content, res.etag, res.encoding)
       inflight.delete(key)
       return res
     })

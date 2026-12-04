@@ -13,7 +13,7 @@
  * and a change hook so the open page and the tree follow the agent's writes.
  */
 import { utf8Decode, utf8Encode } from '../../../shared/crypto/bytes'
-import { isMarkdownFile, isTextFile } from '../fileTypes'
+import { isMarkdownFile, isProbablyTextFile } from '../fileTypes'
 import { isGeneratedGuide } from '../spaceGuide'
 import type { SyncNode, SyncSpace } from '../syncSpace'
 
@@ -179,7 +179,7 @@ export class AgentFS {
 
   /** Text files the search and map tools walk (generated agent briefings skipped). */
   async textFiles(glob?: RegExp | null): Promise<string[]> {
-    return (await this.files()).filter(p => isTextFile(p) && (!glob || glob.test(p)))
+    return (await this.files()).filter(p => isProbablyTextFile(p) && (!glob || glob.test(p)))
   }
 
   /** Read many files with bounded concurrency; unreadable ones are skipped. */

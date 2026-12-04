@@ -1,7 +1,11 @@
-// Monaco-based Markdown editor with a sticky toolbar, floating selection
-// actions, wiki-link picker, custom context-menu items, and full keyboard
-// shortcuts. Replaces the older CodeMirror editor so both edit-mode and
-// the diff-view (HistoryView) use the same engine.
+// Monaco-based editor for every text file in a Space.
+//
+// Markdown gets the full writing surface: a sticky formatting toolbar, floating
+// selection actions, the wiki-link picker, custom context-menu items and the
+// formatting shortcuts. Any other text file (code, config, plain text) is
+// edited as what it is — its own language grammar, no wrapping, the editor's
+// normal bracket handling — with just the save controls. Both this and the
+// diff view (HistoryView) share the same engine.
 
 import '../lib/monaco-setup'
 
@@ -14,6 +18,7 @@ import {
 } from 'lucide-react'
 import { WikiLinkPicker } from './WikiLinkPicker'
 import * as api from '../lib/api'
+import { baseName, isMarkdownFile, languageLabel, monacoLang } from '../lib/fileTypes'
 
 type IEditor = MonacoNS.editor.IStandaloneCodeEditor
 type IMonaco = typeof MonacoNS
@@ -54,6 +59,17 @@ const EDITOR_OPTIONS: MonacoNS.editor.IStandaloneEditorConstructionOptions = {
   unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: false },
 }
 
+// Code and config files: long lines scroll instead of wrapping (a wrapped
+// config line reads as two), and indentation follows the file — a Makefile
+// needs its tabs, a YAML file its two spaces.
+const CODE_EDITOR_OPTIONS: MonacoNS.editor.IStandaloneEditorConstructionOptions = {
+  ...EDITOR_OPTIONS,
+  wordWrap: 'off',
+  tabSize: 4,
+  detectIndentation: true,
+  quickSuggestions: false,
+}
+
 type Props = {
   spaceID: string
   path: string
@@ -88,6 +104,11 @@ export default function Editor({
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const dirty = content !== initial
+  // Markdown-only tooling (formatting, wiki-links, selection actions) is wired
+  // up at mount, from a callback that outlives renders — hence the ref.
+  const markdown = isMarkdownFile(path)
+  const markdownRef = useRef(markdown)
+  markdownRef.current = markdown
 
   // Tell the parent whenever the pristine/unsaved state flips, and clear it
   // on unmount — a file switch or a mode toggle remounts/unmounts this
@@ -305,11 +326,16 @@ export default function Editor({
     editorRef.current = editor
     monacoRef.current = monaco
 
-    // Disable auto-pairing — we own [[]] / ()/etc via toolbar + commands.
-    editor.updateOptions({ autoClosingBrackets: 'never', autoClosingQuotes: 'never' })
-
     // ---- commands (keyboard shortcuts) ----
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { void saveRef.current() })
+
+    // Everything below is markdown authoring. In a code or config file `[`
+    // must not open the wiki-link picker, ⌘B must not wrap text in asterisks,
+    // and the editor keeps its own bracket pairing.
+    if (!markdownRef.current) return
+
+    // Disable auto-pairing — we own [[]] / ()/etc via toolbar + commands.
+    editor.updateOptions({ autoClosingBrackets: 'never', autoClosingQuotes: 'never' })
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyB, () => wrapSelection('**'))
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyI, () => wrapSelection('*'))
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyE, () => wrapSelection('<mark>', '</mark>'))
@@ -502,6 +528,8 @@ export default function Editor({
   return (
     <div className="relative flex flex-col h-full min-h-0 bg-[var(--notation-bg)]">
       <Toolbar
+        markdown={markdown}
+        label={`${baseName(path)} · ${languageLabel(path)}`}
         dirty={dirty}
         saving={saving}
         err={err}
@@ -532,14 +560,14 @@ export default function Editor({
           // defaultValue; within a file the same instance is kept.
           key={path}
           height="100%"
-          defaultLanguage="markdown"
+          defaultLanguage={monacoLang(path)}
           // Uncontrolled: seed once, then the editor owns the buffer. See the
           // baselineRef effect above for why we never pass a controlled `value`.
           defaultValue={initial}
           onChange={(v) => setContent(v ?? '')}
           onMount={handleMount}
           theme={theme === 'dark' ? 'notation-dark' : 'notation-light'}
-          options={EDITOR_OPTIONS}
+          options={markdown ? EDITOR_OPTIONS : CODE_EDITOR_OPTIONS}
         />
       </div>
 
@@ -585,6 +613,10 @@ export default function Editor({
 // ---- Toolbar -------------------------------------------------------------
 
 type ToolbarProps = {
+  /** Show the markdown formatting buttons. Off for code / config / plain text,
+   *  where `label` (file name · language) takes their place. */
+  markdown: boolean
+  label: string
   dirty: boolean
   saving: boolean
   err: string | null
@@ -596,9 +628,13 @@ type ToolbarProps = {
   ) => void
 }
 
-function Toolbar({ dirty, saving, err, onSave, onAction }: ToolbarProps) {
+function Toolbar({ markdown, label, dirty, saving, err, onSave, onAction }: ToolbarProps) {
   return (
     <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-[var(--notation-border)]/60 bg-[var(--notation-bg-elevated)]/80 bg-[var(--notation-bg-alt)]/40 backdrop-blur-sm flex-shrink-0 sticky top-0 z-20">
+      {!markdown && (
+        <span className="px-1.5 text-xs text-[var(--notation-fg-muted)] font-mono truncate min-w-0">{label}</span>
+      )}
+      {markdown && <>
       <ToolGroup>
         <ToolBtn icon={Heading1} title="Heading 1" onClick={() => onAction('h1')} />
         <ToolBtn icon={Heading2} title="Heading 2" onClick={() => onAction('h2')} />
@@ -624,8 +660,9 @@ function Toolbar({ dirty, saving, err, onSave, onAction }: ToolbarProps) {
         <ToolBtn icon={LinkIcon} title="Insert link" onClick={() => onAction('link')} />
         <ToolBtn icon={Brackets} title="Wiki-link [[" onClick={() => onAction('wikilink')} />
       </ToolGroup>
+      </>}
 
-      <div className="ml-auto flex items-center gap-2 pl-2">
+      <div className="ml-auto flex items-center gap-2 pl-2 flex-shrink-0">
         {err && (
           <span className="text-xs text-[var(--notation-danger)] dark:text-[var(--notation-danger)] truncate max-w-xs" title={err}>
             {err}

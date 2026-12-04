@@ -508,16 +508,17 @@ Generate a token from the **Integration** tab in the admin sidebar — the modal
 
 | Extension | View | Edit | Notes |
 |---|---|---|---|
-| `.md` `.markdown` `.mdx` | Markdown viewer (Mermaid, KaTeX, syntax highlight, wiki-links, anchored comments) | CodeMirror | Default for new pages |
+| `.md` `.markdown` `.mdx` | Markdown viewer (Mermaid, KaTeX, syntax highlight, wiki-links, anchored comments) | Monaco, with the markdown toolbar | Default for new pages |
 | `.png` `.jpg` `.jpeg` `.gif` `.webp` `.avif` `.bmp` `.ico` | `<img>` inline | — | Range-served |
 | `.svg` | Download (inline disabled for security) | — | XSS-protective |
 | `.pdf` | `<iframe>` browser PDF viewer | — | |
 | `.mp4` `.webm` `.mov` `.m4v` `.ogv` | `<video controls>` with Range/seek | — | http.ServeContent on the backend |
 | `.mp3` `.wav` `.ogg` `.m4a` `.aac` `.flac` `.opus` | `<audio controls>` | — | |
-| `.xlsx` `.xls` `.ods` `.csv` `.tsv` | SheetJS table view (multi-sheet tabs) | CodeMirror (CSV/TSV only) | DOMPurify-sanitised, lazy chunk |
+| `.xlsx` `.xls` `.ods` `.csv` `.tsv` | SheetJS table view (multi-sheet tabs) | Monaco (CSV/TSV only) | DOMPurify-sanitised, lazy chunk |
 | `.docx` | Mammoth → semantic HTML in `.prose` styling | — | DOMPurify-sanitised, lazy chunk |
-| `.json` `.yaml` `.ts` `.go` `.py` `.rs` `.sh` `.sql` … | highlight.js code view | CodeMirror | 30+ languages |
-| anything else | Download link | — | Forced `attachment` disposition |
+| Source, config and plain text: `.json` `.yaml` `.ini` `.conf` `.c` `.h` `.ts` `.go` `.py` `.sh` `.sql` `.log` `.txt` …, plus `Makefile`, `Dockerfile`, `LICENSE` and friends | Text view: line numbers, highlight.js syntax colours, wrap toggle, copy, download | Monaco, in the file's own language | UTF-16 and Windows-1252 files are shown decoded but read-only (the editor saves UTF-8) |
+| Known binaries: `.zip` `.exe` `.ttf` `.doc` … | Download link | — | Forced `attachment` disposition |
+| anything else | Decided by content: the text view if the bytes are text, otherwise a download link | Monaco, if it is UTF-8 text | No extension list to maintain — `notes.foo` just opens |
 
 ---
 
@@ -752,8 +753,8 @@ notation/
 │       ├── admin/
 │       │   ├── components/        ← FileTree, MarkdownView, Editor,
 │       │   │                        AuthGate, HistoryView, …
-│       │   ├── components/viewers/← SpreadsheetView, WordView,
-│       │   │                        VideoView, AudioView
+│       │   ├── components/viewers/← TextView, SniffedFileView, SpreadsheetView,
+│       │   │                        WordView, VideoView, AudioView
 │       │   ├── components/auth/   ← Claim, PasskeySetup, PasskeyLogin
 │       │   ├── lib/               ← api.ts, auth.ts, fileTypes.ts
 │       │   └── pages/SpaceView.tsx

@@ -20,7 +20,7 @@
  *   - files are visited in the server's walk order (each directory's children
  *     sorted by name, pre-order) so the cap drops the same tail of matches.
  *
- * We additionally skip **binary / non-text** nodes (via {@link isTextFile}) —
+ * We additionally skip **binary / non-text** nodes (via {@link isProbablyTextFile}) —
  * the server line-scans every file, but for a decrypted personal corpus a
  * binary "match" is noise, and the task asks us to skip them.
  *
@@ -38,7 +38,7 @@
 import { ROOT_ID, type Node } from '../../shared/vfs/nodes'
 import type { EncryptedFS } from '../../shared/vfs/encfs'
 import { utf8Decode } from '../../shared/crypto/bytes'
-import { isTextFile } from './fileTypes'
+import { isProbablyTextFile } from './fileTypes'
 import { buildFileIndex, dirOf, extractWikiTargets, resolveTarget } from './wikiLinks'
 import type { SearchMatch } from './api'
 
@@ -95,7 +95,7 @@ export class EncryptedSearchIndex {
 
     for (const path of this.walkPaths()) {
       // Client-only: skip binaries; the plaintext corpus is what we search.
-      if (!isTextFile(path)) continue
+      if (!isProbablyTextFile(path)) continue
       if (globRe && !globRe.test(path)) continue
 
       const text = await this.textAt(path)
@@ -143,7 +143,7 @@ export class EncryptedSearchIndex {
 
     for (const path of this.walkPaths()) {
       if (path === targetPath) continue // a page never backlinks itself
-      if (!isTextFile(path)) continue
+      if (!isProbablyTextFile(path)) continue
 
       const text = await this.textAt(path)
       if (text === null) continue

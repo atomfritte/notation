@@ -1417,46 +1417,101 @@ mark.comment-reaction[data-active="true"] {
    bundled github.css (light) acts as the base + the overrides only kick
    in when the documentElement has the `.dark` class. */
 .dark .prose .hljs            { color: #c9d1d9; }
-.dark .prose .hljs-doctag,
-.dark .prose .hljs-keyword,
-.dark .prose .hljs-meta .hljs-keyword,
-.dark .prose .hljs-template-tag,
-.dark .prose .hljs-template-variable,
-.dark .prose .hljs-type,
-.dark .prose .hljs-variable.language_   { color: #ff7b72; }
-.dark .prose .hljs-title,
-.dark .prose .hljs-title.class_,
-.dark .prose .hljs-title.class_.inherited__,
-.dark .prose .hljs-title.function_      { color: #d2a8ff; }
-.dark .prose .hljs-attr,
-.dark .prose .hljs-attribute,
-.dark .prose .hljs-literal,
-.dark .prose .hljs-meta,
-.dark .prose .hljs-number,
-.dark .prose .hljs-operator,
-.dark .prose .hljs-selector-attr,
-.dark .prose .hljs-selector-class,
-.dark .prose .hljs-selector-id,
-.dark .prose .hljs-variable             { color: #79c0ff; }
-.dark .prose .hljs-meta .hljs-string,
-.dark .prose .hljs-regexp,
-.dark .prose .hljs-string               { color: #a5d6ff; }
-.dark .prose .hljs-built_in,
-.dark .prose .hljs-symbol               { color: #ffa657; }
-.dark .prose .hljs-code,
-.dark .prose .hljs-comment,
-.dark .prose .hljs-formula              { color: #8b949e; }
-.dark .prose .hljs-name,
-.dark .prose .hljs-quote,
-.dark .prose .hljs-selector-tag,
-.dark .prose .hljs-selector-pseudo,
-.dark .prose .hljs-subst                { color: #7ee787; }
-.dark .prose .hljs-section              { color: #1f6feb; font-weight: 700; }
-.dark .prose .hljs-bullet               { color: #f2cc60; }
-.dark .prose .hljs-emphasis             { color: #c9d1d9; font-style: italic; }
-.dark .prose .hljs-strong               { color: #c9d1d9; font-weight: 700; }
-.dark .prose .hljs-addition             { color: #aff5b4; background-color: #033a16; }
-.dark .prose .hljs-deletion             { color: #ffdcd7; background-color: #67060c; }
+.dark :is(.prose, pre.hljs) .hljs-doctag,
+.dark :is(.prose, pre.hljs) .hljs-keyword,
+.dark :is(.prose, pre.hljs) .hljs-meta .hljs-keyword,
+.dark :is(.prose, pre.hljs) .hljs-template-tag,
+.dark :is(.prose, pre.hljs) .hljs-template-variable,
+.dark :is(.prose, pre.hljs) .hljs-type,
+.dark :is(.prose, pre.hljs) .hljs-variable.language_   { color: #ff7b72; }
+.dark :is(.prose, pre.hljs) .hljs-title,
+.dark :is(.prose, pre.hljs) .hljs-title.class_,
+.dark :is(.prose, pre.hljs) .hljs-title.class_.inherited__,
+.dark :is(.prose, pre.hljs) .hljs-title.function_      { color: #d2a8ff; }
+.dark :is(.prose, pre.hljs) .hljs-attr,
+.dark :is(.prose, pre.hljs) .hljs-attribute,
+.dark :is(.prose, pre.hljs) .hljs-literal,
+.dark :is(.prose, pre.hljs) .hljs-meta,
+.dark :is(.prose, pre.hljs) .hljs-number,
+.dark :is(.prose, pre.hljs) .hljs-operator,
+.dark :is(.prose, pre.hljs) .hljs-selector-attr,
+.dark :is(.prose, pre.hljs) .hljs-selector-class,
+.dark :is(.prose, pre.hljs) .hljs-selector-id,
+.dark :is(.prose, pre.hljs) .hljs-variable             { color: #79c0ff; }
+.dark :is(.prose, pre.hljs) .hljs-meta .hljs-string,
+.dark :is(.prose, pre.hljs) .hljs-regexp,
+.dark :is(.prose, pre.hljs) .hljs-string               { color: #a5d6ff; }
+.dark :is(.prose, pre.hljs) .hljs-built_in,
+.dark :is(.prose, pre.hljs) .hljs-symbol               { color: #ffa657; }
+.dark :is(.prose, pre.hljs) .hljs-code,
+.dark :is(.prose, pre.hljs) .hljs-comment,
+.dark :is(.prose, pre.hljs) .hljs-formula              { color: #8b949e; }
+.dark :is(.prose, pre.hljs) .hljs-name,
+.dark :is(.prose, pre.hljs) .hljs-quote,
+.dark :is(.prose, pre.hljs) .hljs-selector-tag,
+.dark :is(.prose, pre.hljs) .hljs-selector-pseudo,
+.dark :is(.prose, pre.hljs) .hljs-subst                { color: #7ee787; }
+.dark :is(.prose, pre.hljs) .hljs-section              { color: #1f6feb; font-weight: 700; }
+.dark :is(.prose, pre.hljs) .hljs-bullet               { color: #f2cc60; }
+.dark :is(.prose, pre.hljs) .hljs-emphasis             { color: #c9d1d9; font-style: italic; }
+.dark :is(.prose, pre.hljs) .hljs-strong               { color: #c9d1d9; font-weight: 700; }
+.dark :is(.prose, pre.hljs) .hljs-addition             { color: #aff5b4; background-color: #033a16; }
+.dark :is(.prose, pre.hljs) .hljs-deletion             { color: #ffdcd7; background-color: #67060c; }
+
+/* ---- File text view (FileViewer → TextView) --------------------------------
+   Source, config, logs and plain text opened as a file. It fills the pane on
+   the page's own background and text colour — the bundled github.css would
+   otherwise paint `.hljs` white with near-black text in every theme — and takes
+   its token colours from the palettes above (`pre.hljs`).
+
+   Every line is one inline `.tl` span ending in its newline; the number is that
+   span's ::before, so it is never part of a selection or a copy. Unwrapped, the
+   gutter sticks to the left edge while long lines scroll underneath. Wrapped,
+   the block is indented by the gutter and each number is pulled back into it,
+   so continuation rows line up with the text, not under the numbers. */
+pre.hljs.file-text {
+  margin: 0;
+  padding: 0.75rem 1.25rem 4rem 0;
+  min-width: max-content;
+  background: transparent;
+  color: var(--notation-fg);
+  font-family: var(--notation-code-font);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  tab-size: 4;
+  white-space: pre;
+  counter-reset: tl;
+}
+pre.hljs.file-text code {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+}
+pre.hljs.file-text .tl::before {
+  counter-increment: tl;
+  content: counter(tl);
+  display: inline-block;
+  position: sticky;
+  left: 0;
+  width: var(--tl-gutter, 5ch);
+  padding-right: 1.5ch;
+  text-align: right;
+  color: var(--notation-fg-muted);
+  background: var(--notation-bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+pre.hljs.file-text.is-wrapped {
+  min-width: 0;
+  padding-left: var(--tl-gutter, 5ch);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+pre.hljs.file-text.is-wrapped .tl::before {
+  position: static;
+  margin-left: calc(-1 * var(--tl-gutter, 5ch));
+}
 
 /* Prose colours come from theme variables in BOTH modes — the variables
    themselves swap via :root vs .dark scope, so we don't need a separate
